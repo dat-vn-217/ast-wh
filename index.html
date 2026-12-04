@@ -143,15 +143,30 @@
     <h2>Kiểm đơn đã soạn tại kho</h2>
     <p class="hint">Quét QR các đơn <b>đã soạn, đang để thực tế tại kho</b>. Kết thúc kiểm, app báo các đơn hệ thống ghi còn tại kho nhưng <b>không quét thấy</b> → kiểm tra và cập nhật thao tác còn thiếu (thường là Xuất đơn).</p>
     <div id="kk-setup">
-      <label>Kho cần kiểm <span class="req">*</span></label>
+      <label>1. Kho cần kiểm <span class="req">*</span></label>
       <div class="kho" id="kk-kho"></div>
-      <label>Người kiểm <span class="req">*</span></label>
+      <p class="fhint">Chọn kho → app tải danh sách đơn đã có <b>Ngày soạn xong</b> nhưng <b>chưa có Ngày SX nhận</b> (kể cả đơn đang giao 1 phần).</p>
+      <div id="kk-scope" style="display:none">
+        <div class="allbox" style="margin-top:12px">
+          <label>2. Lọc phạm vi kiểm (không bắt buộc)</label>
+          <p class="fhint" style="margin:0 0 6px">Để trống = kiểm <b>tất cả</b> đơn của kho. Đơn quét thấy nhưng ngoài phạm vi vẫn được ghi nhận "có tại kho".</p>
+          <div id="kk-year-box"><label style="margin-top:8px">Năm <span class="fhint" style="font-weight:400">(chọn 1 hoặc nhiều – trống = mọi năm)</span></label>
+          <div class="chips" id="kk-years"></div></div>
+          <label style="margin-top:8px">Tuần</label>
+          <input id="kk-week" autocomplete="off" placeholder="VD: 47 · 45-47 · 44,46" oninput="kkScopeCount()">
+          <p class="fhint" id="kk-week-hint"></p>
+          <label style="margin-top:8px">Location <span class="fhint" style="font-weight:400">(chọn 1 hoặc nhiều)</span></label>
+          <div class="chips" id="kk-locs"></div>
+        </div>
+        <div class="card" id="kk-count" style="margin-top:10px"></div>
+      </div>
+      <label>3. Người kiểm <span class="req">*</span></label>
       <input id="kk-who" list="names" autocomplete="off" placeholder="Tên người kiểm">
       <div id="msg-kk" class="msg"></div>
       <button class="big primary" onclick="kkStart()">▶ Bắt đầu kiểm</button>
-      <p class="fhint">App lấy danh sách đơn của kho đã có <b>Ngày soạn xong</b> nhưng <b>chưa có Ngày SX nhận</b> (kể cả đơn đang giao 1 phần).</p>
     </div>
     <div id="kk-run" style="display:none">
+      <button class="big ghost" style="padding:10px;font-size:15px;color:var(--r);border-color:#f5c2bd" onclick="kkCancel()">✕ Hủy phiên – chọn lại kho / phạm vi</button>
       <div class="card" id="kk-prog"></div>
       <button class="big primary" id="kk-scanbtn" onclick="scan('kk')">📷 Bắt đầu quét</button>
       <div class="row"><input id="kk-manual" autocomplete="off" placeholder="Hoặc nhập / bắn STT rồi Enter"><button class="cam" style="width:auto;padding:0 14px;font-weight:700" onclick="kkManual()">Thêm</button></div>
@@ -159,7 +174,6 @@
       <div id="msg-kkrun" class="msg"></div>
       <div id="kk-lists"></div>
       <button class="big" style="text-align:center;border-color:var(--g);color:var(--g)" onclick="kkFinish()">✔ Kết thúc & xem kết quả</button>
-      <button class="link" onclick="kkCancel()">✕ Hủy phiên kiểm</button>
     </div>
     <div id="kk-result" style="display:none"></div>
   </section>
@@ -329,7 +343,7 @@ api('getInit').then(r => {
   KHO = r.kho || KHO; LABEL = r.labels || LABEL; renderKho();
   $('lines').innerHTML = (r.lines || []).map(t => '<option value="' + esc(t) + '">').join('');
   $('names').innerHTML = (r.names || []).map(t => '<option value="' + esc(t) + '">').join('');
-  OPTS = r.options || {}; HAS_WEEK = !!r.hasWeek; renderAdv('upd'); renderAdv('search');
+  OPTS = r.options || {}; HAS_WEEK = !!r.hasWeek; HAS_YEAR = !!r.hasYear; renderAdv('upd'); renderAdv('search');
 }).catch(e => toast('⚠ ' + e.message, true));
 
 if (IN_GAS) google.script.url.getLocation(loc => applyParams((loc && loc.parameter) || {}));
@@ -572,8 +586,8 @@ function call(fn, payload, msgId, onOk) {
 }
 
 /* ---- Ghi nhận đơn mới ---- */
-function submitNew() {
-  const p = { kho: S.newKho, stt: val('n-stt'), id: val('n-id'), item: val('n-item').toUpperCase(), line: val('n-line') };
+function submitNew(allowReuse) {
+  const p = { kho: S.newKho, stt: val('n-stt'), id: val('n-id'), item: val('n-item').toUpperCase(), line: val('n-line'), allowReuse: allowReuse === true };
   if (!p.kho) return showMsg('msg-new', 'Vui lòng chọn kho xử lý (OG / N2).', 'err');
   if (!p.stt || !p.id || !p.item) return showMsg('msg-new', 'Vui lòng nhập đủ STT, ID, Item.', 'err');
   call('createOrder', p, 'msg-new', r => {
@@ -583,6 +597,14 @@ function submitNew() {
       showMsg('msg-new', '<b>⛔ ' + esc(r.msg) + '</b>' + cardHtml(r.order) +
         '<button class="big" onclick="go(\'menu\')">Mở đơn này để cập nhật</button>' +
         '<button class="big primary" onclick="resetAll()">Về trang đầu</button>', 'err', true);
+      return;
+    }
+    if (r.code === 'STT_REUSED') {
+      showMsg('msg-new', '<b>⚠ STT ' + esc(p.stt) + ' đã có trên hệ thống với ID khác:</b>' +
+        r.others.map(o => '<div style="margin-top:6px">• ID <b>' + esc(o.id) + '</b> · ' + esc(o.item) + ' · kho ' + esc(o.kho) + ' · ' + esc(o.status) + (o.week ? ' · tuần ' + esc(o.week) : '') + '</div>').join('') +
+        '<div style="margin-top:8px">Bạn đang ghi nhận ID <b>' + esc(p.id) + '</b>. Nếu đây là <b>đơn mới</b> (ví dụ STT lặp lại sang năm mới) thì xác nhận. Nếu quét nhầm ID, sửa lại ô ID.</div>' +
+        '<button class="big primary" onclick="submitNew(true)">✔ Đúng – ghi nhận đơn mới (ID ' + esc(p.id) + ')</button>' +
+        '<button class="big" onclick="$(\'n-id\').focus();$(\'msg-new\').className=\'msg\'">✏️ Sửa lại ID</button>', 'warn', true);
       return;
     }
     showMsg('msg-new', r.msg, 'err');
@@ -758,8 +780,9 @@ function markStale(scope) {
 }
 
 /* ================= BỘ LỌC NÂNG CAO ================= */
-let OPTS = {}, HAS_WEEK = false;
+let OPTS = {}, HAS_WEEK = false, HAS_YEAR = false;
 const ADV = [
+  { k: 'YEAR', l: 'Year', t: 'multi' },
   { k: 'WEEK', l: 'Week', t: 'week', ph: 'VD: 47  ·  45,47  ·  44-47' },
   { k: 'STT', l: 'STT đơn hàng', t: 'text', ph: 'Gõ một phần, VD: 1527' },
   { k: 'ITEM', l: 'Item', t: 'text', ph: 'VD: RWHHW' },
@@ -772,7 +795,7 @@ const ADV = [
   { k: 'LOCATION', l: 'Location', t: 'text', ph: 'VD: B2' }
 ];
 S.adv = { upd: {}, search: {} }; S.advOpen = { upd: false, search: false };
-const advFields = scope => ADV.filter(f => (!f.only || f.only === scope) && (f.k !== 'WEEK' || HAS_WEEK));
+const advFields = scope => ADV.filter(f => (!f.only || f.only === scope) && (f.k !== 'WEEK' || HAS_WEEK) && (f.k !== 'YEAR' || HAS_YEAR));
 const advSt = (scope, k) => S.adv[scope][k] || (S.adv[scope][k] = { on: false, values: [], text: '', from: '', to: '' });
 function advActive(f, st) {
   if (!st.on) return false;
@@ -879,29 +902,72 @@ function advPayload(scope) {
 }
 
 /* ================= KIỂM ĐƠN ĐÃ SOẠN TẠI KHO ================= */
-const KK = { phase: 'setup', kho: '', who: '', startedAt: 0, expected: [], expMap: {}, scanned: {}, seq: [], result: null, updated: {}, extraInfo: {}, last: '' };
+const KK = { phase: 'setup', kho: '', who: '', startedAt: 0, expected: [], expMap: {}, scanned: {}, seq: [], result: null, updated: {}, extraInfo: {}, last: '', all: [], loadedKho: '', weeks: [], locs: [], selLocs: [], outScope: {}, years: [], selYears: [] };
 const kkKey = () => 'astwh_kk_' + KK.kho;
 function kkSave() { try { localStorage.setItem(kkKey(), JSON.stringify({ who: KK.who, startedAt: KK.startedAt, scanned: KK.scanned, seq: KK.seq })); } catch (e) {} }
 function kkClearSaved() { try { localStorage.removeItem(kkKey()); } catch (e) {} }
 function kkCounts() {
   const found = KK.expected.filter(o => KK.scanned[String(o.stt).toUpperCase()]).length;
-  return { total: KK.expected.length, found: found, extra: KK.seq.filter(s => !KK.expMap[s]).length };
+  return { total: KK.expected.length, found: found, extra: KK.seq.filter(s => !KK.expMap[s] && !KK.outScope[s]).length, out: Object.keys(KK.outScope).length };
 }
 function kkRender() {
   $('kk-setup').style.display = KK.phase === 'setup' ? '' : 'none';
   $('kk-run').style.display = KK.phase === 'run' ? '' : 'none';
   $('kk-result').style.display = KK.phase === 'result' ? '' : 'none';
   if (KK.phase === 'setup') {
-    $('kk-kho').innerHTML = KHO.map(k => '<button class="' + (KK.kho === k ? 'sel' : '') + '" onclick="KK.kho=\'' + k + '\';kkRender()">' + k + '</button>').join('');
+    $('kk-kho').innerHTML = KHO.map(k => '<button class="' + (KK.kho === k ? 'sel' : '') + '" onclick="kkPickKho(\'' + k + '\')">' + k + '</button>').join('');
+    $('kk-scope').style.display = KK.loadedKho && KK.loadedKho === KK.kho ? '' : 'none';
+    if (KK.loadedKho === KK.kho) kkRenderScope();
   } else if (KK.phase === 'run') kkRenderRun();
   else kkRenderResult();
+}
+function kkPickKho(k) {
+  KK.kho = k; KK.selLocs = []; KK.selYears = []; $('kk-week').value = ''; KK.loadedKho = '';
+  kkRender();
+  call('listStaged', { kho: k }, 'msg-kk', r => { KK.all = r.orders; KK.loadedKho = k; $('msg-kk').className = 'msg'; kkRender(); });
+}
+const kkLocKey = l => String(l || '').trim().toUpperCase();
+function kkRenderScope() {
+  const yrs = Array.from(new Set(KK.all.map(o => String(o.year || '')).filter(Boolean))).sort().reverse();
+  $('kk-year-box').style.display = yrs.length ? '' : 'none';
+  $('kk-years').innerHTML = yrs.map(y => '<button class="' + (KK.selYears.indexOf(y) >= 0 ? 'sel' : '') + '" onclick="kkToggleYear(\'' + esc(y) + '\')">' + esc(y) + '</button>').join('');
+  const locs = Array.from(new Set(KK.all.map(o => kkLocKey(o.location)))).sort((a, b) => a.localeCompare(b));
+  $('kk-locs').innerHTML = locs.length ? locs.map(l =>
+    '<button class="' + (KK.selLocs.indexOf(l) >= 0 ? 'sel' : '') + '" onclick="kkToggleLoc(\'' + esc(l) + '\')">' + (l ? esc(l) : '(trống)') + '</button>').join('')
+    : '<span class="fhint">Chưa có đơn nào.</span>';
+  const wk = Array.from(new Set(KK.all.map(o => String(o.week || '')).filter(Boolean))).map(Number).filter(n => !isNaN(n)).sort((a, b) => a - b);
+  $('kk-week-hint').innerHTML = 'Một tuần: <b>47</b> · khoảng: <b>45-47</b> · nhiều tuần: <b>44,46</b>' +
+    (wk.length ? ' · Đơn đang có thuộc tuần ' + wk[0] + (wk.length > 1 ? '–' + wk[wk.length - 1] : '') : '');
+  kkScopeCount();
+}
+function kkToggleYear(y) { const i = KK.selYears.indexOf(y); if (i >= 0) KK.selYears.splice(i, 1); else KK.selYears.push(y); kkRenderScope(); }
+function kkToggleLoc(l) { const i = KK.selLocs.indexOf(l); if (i >= 0) KK.selLocs.splice(i, 1); else KK.selLocs.push(l); kkRenderScope(); }
+function kkInScope(o, weeks, locs, years) {
+  years = years || KK.years || [];
+  return (!years.length || years.indexOf(String(o.year || '').trim()) >= 0) && (!weeks.length || weeks.indexOf(String(o.week || '').trim()) >= 0) && (!locs.length || locs.indexOf(kkLocKey(o.location)) >= 0);
+}
+function kkScopeText(weeks, locs, years) {
+  const t = [];
+  if (years && years.length) t.push('Năm ' + years.join(', '));
+  if (weeks.length) t.push('Tuần ' + val('kk-week'));
+  if (locs.length) t.push('Location ' + locs.map(l => l || '(trống)').join(', '));
+  return t.length ? t.join(' · ') : 'Tất cả';
+}
+function kkScopeCount() {
+  const weeks = parseWeeks(val('kk-week')), n = KK.all.filter(o => kkInScope(o, weeks, KK.selLocs, KK.selYears)).length;
+  $('kk-count').innerHTML = 'Kho <b>' + esc(KK.kho) + '</b>: ' + KK.all.length + ' đơn đã soạn, chưa giao đủ<br>Phạm vi: <b>' +
+    esc(kkScopeText(weeks, KK.selLocs, KK.selYears)) + '</b> → sẽ kiểm <b style="font-size:20px;color:var(--g)">' + n + '</b> đơn';
 }
 function kkStart() {
   KK.who = val('kk-who');
   if (!KK.kho) return showMsg('msg-kk', 'Vui lòng chọn kho cần kiểm.', 'err');
+  if (KK.loadedKho !== KK.kho) return showMsg('msg-kk', 'Đang tải danh sách kho, vui lòng chờ…', 'info');
   if (!KK.who) return showMsg('msg-kk', 'Vui lòng nhập tên người kiểm.', 'err');
+  KK.weeks = parseWeeks(val('kk-week')); KK.locs = KK.selLocs.slice(); KK.years = KK.selYears.slice();
+  KK.scopeText = kkScopeText(KK.weeks, KK.locs, KK.years);
   call('listStaged', { kho: KK.kho }, 'msg-kk', r => {
-    KK.expected = r.orders.slice().sort((a, b) => String(a.location).localeCompare(String(b.location)) || String(a.stt).localeCompare(String(b.stt)));
+    KK.all = r.orders; KK.outScope = {};
+    KK.expected = r.orders.filter(o => kkInScope(o, KK.weeks, KK.locs)).sort((a, b) => String(a.location).localeCompare(String(b.location)) || String(a.stt).localeCompare(String(b.stt)));
     KK.expMap = {}; KK.expected.forEach(o => KK.expMap[String(o.stt).toUpperCase()] = o);
     KK.scanned = {}; KK.seq = []; KK.startedAt = Date.now(); KK.updated = {}; KK.result = null; KK.extraInfo = {};
     // khôi phục phiên chưa kết thúc (cùng kho, trong 12 giờ)
@@ -919,8 +985,11 @@ function kkStart() {
 // Tra ngay mã ngoài danh sách → lý do + thông tin đơn
 function kkLookupExtra(stt) {
   KK.extraInfo[stt] = { loading: true };
-  api('kkLookup', { kho: KK.kho, stt: stt }).then(r => {
-    if (r.staged && r.order) {                       // đơn vừa được cập nhật Soạn xong ở nơi khác → tính vào danh sách
+  api('kkLookup', { kho: KK.kho, stt: stt, id: (KK.ids || {})[stt] || '' }).then(r => {
+    if (r.staged && r.order && !kkInScope(r.order, KK.weeks, KK.locs)) {   // có tại kho, đúng trạng thái nhưng ngoài phạm vi lọc
+      KK.outScope[stt] = r.order; delete KK.extraInfo[stt];
+      if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có tại kho (ngoài phạm vi lọc: tuần ' + (r.order.week || '?') + ', 📍 ' + (r.order.location || '—') + ')');
+    } else if (r.staged && r.order) {                // đơn vừa được cập nhật Soạn xong ở nơi khác → tính vào danh sách
       kkAddExpected(r.order);
       KK.extraInfo[stt] = { order: r.order, reason: '' };
       if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + (r.order.location ? ' (📍 ' + r.order.location + ')' : ''));
@@ -942,7 +1011,10 @@ function kkOnUpdated(o) {
   if (KK.phase !== 'run') return;
   const k = String(o.stt).toUpperCase();
   if (KK.extraInfo[k]) KK.extraInfo[k] = { order: o, reason: '' };
-  if (o.kho === KK.kho && o.dates.SOAN && !o.dates.XUAT) { kkAddExpected(o); if (KK.extraInfo[k]) delete KK.extraInfo[k].reason; }
+  if (o.kho === KK.kho && o.dates.SOAN && !o.dates.XUAT) {
+    if (kkInScope(o, KK.weeks, KK.locs)) kkAddExpected(o); else { KK.outScope[k] = o; delete KK.extraInfo[k]; }
+    if (KK.extraInfo[k]) delete KK.extraInfo[k].reason;
+  }
   else if (KK.extraInfo[k]) KK.extraInfo[k].reason = o.dates.XUAT ? 'Đã ghi Giao SX đủ' : 'Chưa ghi nhận Soạn xong';
 }
 function kkOpenExtra(stt) {
@@ -954,6 +1026,7 @@ function kkAdd(text) {
   const c = parseCombined(text);
   const stt = String(c ? c.stt : text).trim().toUpperCase();
   const got = $('scan-got');
+  if (c && c.id) (KK.ids = KK.ids || {})[stt] = c.id;
   if (!stt) return;
   if (KK.scanned[stt]) { got.className = 'dup'; got.textContent = '↺ STT ' + stt + ' đã quét rồi'; return; }
   KK.scanned[stt] = Date.now(); KK.seq.unshift(stt); KK.last = stt;
@@ -968,16 +1041,19 @@ function kkRenderRun() {
   $('kk-scanbtn').textContent = KK.seq.length ? '📷 Tiếp tục quét (đã quét ' + KK.seq.length + ' mã)' : '📷 Bắt đầu quét';
   const c = kkCounts(), pct = c.total ? Math.round(c.found * 100 / c.total) : 0;
   $('kk-prog').innerHTML = '<div class="grid">' + kv('Kho', KK.kho) + kv('Người kiểm', KK.who) + '</div>' +
+    '<div class="fhint" style="margin-top:6px">Phạm vi: <b>' + esc(KK.scopeText || 'Tất cả') + '</b>' + (c.out ? ' · Có tại kho ngoài phạm vi: ' + c.out : '') + '</div>' +
     '<div class="kkbar"><div style="width:' + pct + '%"></div></div>' +
     '<div class="kknum">Đã thấy <b>' + c.found + '</b> / ' + c.total + ' đơn trong danh sách · Ngoài danh sách: <b style="color:#8a6d00">' + c.extra + '</b></div>';
   const notYet = KK.expected.filter(o => !KK.scanned[String(o.stt).toUpperCase()]);
-  const ext = KK.seq.filter(s => !KK.expMap[s]);
+  const ext = KK.seq.filter(s => !KK.expMap[s] && !KK.outScope[s]);
+  const outs = Object.keys(KK.outScope).map(s => KK.outScope[s]);
   const seen = KK.expected.filter(o => KK.scanned[String(o.stt).toUpperCase()]);
   const row = o => '<div class="kkrow"><span class="s">' + esc(o.stt) + '</span><span class="m">ID ' + esc(o.id) + ' · ' + esc(o.item) + '</span><span class="l">' + esc(o.location || '—') + '</span></div>';
   $('kk-lists').innerHTML =
     '<details class="kkl" open><summary>⏳ Chưa quét (' + notYet.length + ') – sắp theo Location</summary>' + (notYet.map(row).join('') || '<div class="kkrow">Đã quét đủ danh sách 👍</div>') + '</details>' +
     (ext.length ? '<details class="kkl" open><summary style="color:#8a6d00">⚠️ Ngoài danh sách (' + ext.length + ')</summary>' + ext.map(kkExtraRow).join('') + '</details>' : '') +
-    '<details class="kkl"><summary style="color:var(--g)">✅ Đã quét thấy (' + seen.length + ')</summary>' + seen.map(row).join('') + '</details>';
+    '<details class="kkl"><summary style="color:var(--g)">✅ Đã quét thấy (' + seen.length + ')</summary>' + seen.map(row).join('') + '</details>' +
+    (outs.length ? '<details class="kkl"><summary style="color:var(--mu)">↪ Có tại kho – ngoài phạm vi lọc (' + outs.length + ')</summary>' + outs.map(row).join('') + '</details>' : '');
 }
 function kkExtraRow(s) {
   const x = KK.extraInfo[s] || {}, o = x.order;
@@ -991,20 +1067,20 @@ function kkExtraRow(s) {
 function kkFinish() {
   const c = kkCounts(), miss = c.total - c.found;
   if (!confirm('Kết thúc kiểm kho ' + KK.kho + '?\n' + (miss ? miss + ' đơn chưa quét sẽ được báo là THIẾU.' : 'Đã quét đủ danh sách.'))) return;
-  call('checkStock', { kho: KK.kho, who: KK.who, startedAt: KK.startedAt, scanned: KK.seq.slice() }, 'msg-kkrun', r => {
+  call('checkStock', { kho: KK.kho, who: KK.who, startedAt: KK.startedAt, scanned: KK.seq.slice(), weeks: KK.weeks, locs: KK.locs, years: KK.years }, 'msg-kkrun', r => {
     KK.result = r; KK.phase = 'result'; KK.updated = {}; kkClearSaved(); kkRender(); window.scrollTo(0, 0);
   });
 }
 function kkCancel() {
   if (KK.seq.length && !confirm('Hủy phiên kiểm? ' + KK.seq.length + ' mã đã quét sẽ bị xóa.')) return;
-  kkClearSaved(); KK.phase = 'setup'; KK.seq = []; KK.scanned = {}; kkRender();
+  kkClearSaved(); KK.phase = 'setup'; KK.seq = []; KK.scanned = {}; KK.outScope = {}; KK.extraInfo = {}; kkRender(); window.scrollTo(0, 0);
 }
 function kkRenderResult() {
   const r = KK.result; if (!r) return;
   const upd = o => KK.updated[String(o.stt)] ? '<div class="upd">✓ Đã cập nhật → ' + esc(KK.updated[String(o.stt)]) + '</div>' : '';
   const info = o => '<div class="d">ID ' + esc(o.id) + ' · ' + esc(o.item) + (o.line ? ' · Line ' + esc(o.line) : '') + '</div>' +
     '<div class="d">📍 ' + esc(o.location || '—') + ' · ' + esc(o.status) + '</div><div class="steps">' + stepChips(o) + '</div>';
-  let h = '<h2>Kết quả kiểm kho ' + esc(r.kho) + '</h2><p class="hint">' + esc(r.at) + ' · Người kiểm: ' + esc(KK.who) + ' · Mã phiên ' + esc(r.session) + ' (đã lưu vào sheet KIEM_KHO)</p>' +
+  let h = '<h2>Kết quả kiểm kho ' + esc(r.kho) + '</h2><p class="hint">' + esc(r.at) + ' · Người kiểm: ' + esc(KK.who) + ' · Phạm vi: <b>' + esc(KK.scopeText || 'Tất cả') + '</b> · Mã phiên ' + esc(r.session) + ' (đã lưu vào sheet KIEM_KHO)</p>' +
     '<div class="kksum"><div class="kk-ok"><b>' + r.matched.length + '</b>Có tại kho</div><div class="kk-miss"><b>' + r.missing.length + '</b>Thiếu</div><div class="kk-ext"><b>' + r.extra.length + '</b>Ngoài danh sách</div></div>';
   h += '<h2 style="color:var(--r)">❌ Thiếu – cần kiểm tra (' + r.missing.length + ')</h2>' +
     '<p class="fhint">Hệ thống ghi đã soạn, chưa giao đủ, nhưng không quét thấy tại kho. Kiểm tra: SX đã nhận mà chưa bấm Xuất đơn? Để sai vị trí? → bấm <b>Cập nhật đơn</b>.</p>' +
@@ -1016,7 +1092,9 @@ function kkRenderResult() {
       '<div class="why">' + esc(x.reason) + '</div>' + (x.order ? info(x.order) + '<button onclick="kkOpen(\'extra\',' + i + ')">✏️ Cập nhật đơn</button>' + upd(x.order) : '') + '</div>').join('') || '<p class="hint">Không có 👍</p>');
   h += '<details class="kkl"><summary style="color:var(--g)">✅ Có tại kho – khớp (' + r.matched.length + ')</summary>' +
     r.matched.map(o => '<div class="kkrow"><span class="s">' + esc(o.stt) + '</span><span class="m">ID ' + esc(o.id) + ' · ' + esc(o.item) + '</span><span class="l">' + esc(o.location || '—') + '</span></div>').join('') + '</details>';
-  h += '<button class="big primary" onclick="KK.phase=\'setup\';KK.result=null;kkRender();window.scrollTo(0,0)">📋 Kiểm phiên mới</button>';
+  if ((r.outScope || []).length) h += '<details class="kkl"><summary style="color:var(--mu)">↪ Có tại kho – ngoài phạm vi lọc (' + r.outScope.length + ')</summary>' +
+    r.outScope.map(o => '<div class="kkrow"><span class="s">' + esc(o.stt) + '</span><span class="m">Tuần ' + esc(o.week || '?') + ' · ' + esc(o.item) + '</span><span class="l">' + esc(o.location || '—') + '</span></div>').join('') + '</details>';
+  h += '<button class="big primary" onclick="KK.phase=\'setup\';KK.result=null;KK.loadedKho=\'\';kkRender();window.scrollTo(0,0)">📋 Kiểm phiên mới</button>';
   $('kk-result').innerHTML = h;
 }
 function kkOpen(type, i) {
