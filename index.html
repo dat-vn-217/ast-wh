@@ -312,7 +312,7 @@ function api(fn, payload) {
   return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, payload: payload || {} }) })
     .catch(() => { throw new Error('Không kết nối được hệ thống (kiểm tra mạng / quyền truy cập Apps Script).'); })
     .then(r => r.json())
-    .then(r => { if (r.error) throw new Error(r.error); return r.data; });
+    .then(r => { if (r.error) throw new Error(r.error); if (r.ms != null) console.log('[API]', fn, 'máy chủ', r.ms + 'ms'); return r.data; });
 }
 
 /* ================= TRẠNG THÁI ================= */
@@ -339,11 +339,16 @@ function val(id) { return $(id).value.trim(); }
 
 /* ================= KHỞI TẠO ================= */
 renderKho(); renderFilters(); renderSearchFilters(); renderMode();
-api('getInit').then(r => {
+function applyInit(r) {
   KHO = r.kho || KHO; LABEL = r.labels || LABEL; renderKho();
   $('lines').innerHTML = (r.lines || []).map(t => '<option value="' + esc(t) + '">').join('');
   $('names').innerHTML = (r.names || []).map(t => '<option value="' + esc(t) + '">').join('');
   OPTS = r.options || {}; HAS_WEEK = !!r.hasWeek; HAS_YEAR = !!r.hasYear; renderAdv('upd'); renderAdv('search');
+}
+try { const c = JSON.parse(localStorage.getItem('astwh_init') || 'null'); if (c) applyInit(c); } catch (e) {}   // hiện ngay bản lần trước
+api('getInit').then(r => {
+  applyInit(r);
+  try { localStorage.setItem('astwh_init', JSON.stringify(r)); } catch (e) {}
 }).catch(e => toast('⚠ ' + e.message, true));
 
 if (IN_GAS) google.script.url.getLocation(loc => applyParams((loc && loc.parameter) || {}));
@@ -367,7 +372,7 @@ function go(name) {
   S.screen = name; updateHeaderBack();
   document.querySelectorAll('.msg').forEach(m => { if (m.id !== 'act-warn') m.className = 'msg'; });
   if (name === 'menu') renderMenu();
-  if (name === 'kk') kkRender();
+  if (name === 'kk') { kkRender(); if (KK.phase === 'setup') kkPrefetch(); }
   const first = { new: 'n-all', upd: 'u-id' }[name];
   if (first && !val(first)) setTimeout(() => $(first).focus(), 50);
   window.scrollTo(0, 0);
@@ -578,11 +583,19 @@ function applyParams(p) {
 }
 
 /* ================= GỌI SERVER ================= */
+let busyT = null;
+function busyOn() {
+  const t0 = Date.now(); $('busy').textContent = 'Đang xử lý…'; $('busy').classList.add('on');
+  clearInterval(busyT);
+  busyT = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); if (s >= 2) $('busy').textContent = 'Đang xử lý… ' + s + 's'; }, 500);
+}
+function busyOff() { clearInterval(busyT); $('busy').classList.remove('on'); $('busy').textContent = 'Đang xử lý…'; }
 function call(fn, payload, msgId, onOk) {
-  $('busy').classList.add('on');
+  if (['createOrder', 'doAction', 'finishOrder', 'checkStock'].indexOf(fn) >= 0) Object.keys(KK_CACHE).forEach(k => delete KK_CACHE[k]);   // dữ liệu đổi → tải lại DS kiểm kho
+  busyOn();
   api(fn, payload)
-    .then(r => { $('busy').classList.remove('on'); onOk(r); })
-    .catch(e => { $('busy').classList.remove('on'); showMsg(msgId, '⚠ ' + e.message, 'err'); });
+    .then(r => { busyOff(); onOk(r); })
+    .catch(e => { busyOff(); showMsg(msgId, '⚠ ' + e.message, 'err'); });
 }
 
 /* ---- Ghi nhận đơn mới ---- */
@@ -921,10 +934,28 @@ function kkRender() {
   } else if (KK.phase === 'run') kkRenderRun();
   else kkRenderResult();
 }
+// Danh sách đơn đã soạn của từng kho: tải sẵn khi mở màn hình, giữ 3 phút → bấm chọn kho hiện ngay
+const KK_CACHE = {}, KK_TTL = 3 * 60e3;
+function kkFetch(k) {
+  const c = KK_CACHE[k];
+  if (c && (c.data && Date.now() - c.at < KK_TTL || c.p)) return c.p || Promise.resolve(c.data);
+  const p = api('listStaged', { kho: k })
+    .then(r => { KK_CACHE[k] = { at: Date.now(), data: r }; return r; })
+    .catch(e => { delete KK_CACHE[k]; throw e; });
+  KK_CACHE[k] = { p: p };
+  return p;
+}
+function kkPrefetch() { KHO.forEach(k => kkFetch(k).catch(() => {})); }
 function kkPickKho(k) {
   KK.kho = k; KK.selLocs = []; KK.selYears = []; $('kk-week').value = ''; KK.loadedKho = '';
   kkRender();
-  call('listStaged', { kho: k }, 'msg-kk', r => { KK.all = r.orders; KK.loadedKho = k; $('msg-kk').className = 'msg'; kkRender(); });
+  const c = KK_CACHE[k], ready = c && c.data && Date.now() - c.at < KK_TTL;
+  if (!ready) busyOn();
+  kkFetch(k).then(r => {
+    busyOff();
+    if (KK.kho !== k) return;                       // người dùng đã bấm kho khác
+    KK.all = r.orders; KK.loadedKho = k; $('msg-kk').className = 'msg'; kkRender();
+  }).catch(e => { busyOff(); showMsg('msg-kk', '⚠ ' + e.message, 'err'); });
 }
 const kkLocKey = l => String(l || '').trim().toUpperCase();
 function kkRenderScope() {
@@ -965,7 +996,12 @@ function kkStart() {
   if (!KK.who) return showMsg('msg-kk', 'Vui lòng nhập tên người kiểm.', 'err');
   KK.weeks = parseWeeks(val('kk-week')); KK.locs = KK.selLocs.slice(); KK.years = KK.selYears.slice();
   KK.scopeText = kkScopeText(KK.weeks, KK.locs, KK.years);
-  call('listStaged', { kho: KK.kho }, 'msg-kk', r => {
+  const c = KK_CACHE[KK.kho], ready = c && c.data && Date.now() - c.at < KK_TTL;
+  if (!ready) busyOn();
+  kkFetch(KK.kho).then(r => { busyOff(); kkBegin(r); }).catch(e => { busyOff(); showMsg('msg-kk', '⚠ ' + e.message, 'err'); });
+}
+function kkBegin(r) {
+  {
     KK.all = r.orders; KK.outScope = {};
     KK.expected = r.orders.filter(o => kkInScope(o, KK.weeks, KK.locs)).sort((a, b) => String(a.location).localeCompare(String(b.location)) || String(a.stt).localeCompare(String(b.stt)));
     KK.expMap = {}; KK.expected.forEach(o => KK.expMap[String(o.stt).toUpperCase()] = o);
@@ -980,7 +1016,7 @@ function kkStart() {
     } catch (e) {}
     KK.phase = 'run'; kkSave(); kkRender();
     KK.seq.filter(s => !KK.expMap[s]).forEach(kkLookupExtra);       // tra lại các mã ngoài danh sách đã khôi phục
-  });
+  }
 }
 // Tra ngay mã ngoài danh sách → lý do + thông tin đơn
 function kkLookupExtra(stt) {
