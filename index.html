@@ -1029,14 +1029,14 @@ function kkLookupExtra(stt) {
   api('kkLookup', { kho: KK.kho, stt: stt, id: (KK.ids || {})[stt] || '' }).then(r => {
     if (r.staged && r.order && !kkInScope(r.order, KK.weeks, KK.locs)) {   // có tại kho, đúng trạng thái nhưng ngoài phạm vi lọc
       KK.outScope[stt] = r.order; delete KK.extraInfo[stt];
-      if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có tại kho (ngoài phạm vi lọc: tuần ' + (r.order.week || '?') + ', 📍 ' + (r.order.location || '—') + ')');
+      if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có tại kho (ngoài phạm vi lọc)' + kkInfo(r.order));
     } else if (r.staged && r.order) {                // đơn vừa được cập nhật Soạn xong ở nơi khác → tính vào danh sách
       kkAddExpected(r.order);
       KK.extraInfo[stt] = { order: r.order, reason: '' };
-      if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + (r.order.location ? ' (📍 ' + r.order.location + ')' : ''));
+      if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + kkInfo(r.order));
     } else {
       KK.extraInfo[stt] = { order: r.order || null, reason: r.reason };
-      if (KK.last === stt) kkFeedback('warn', '⚠ STT ' + stt + ' – ' + r.reason + (r.order ? ' · ' + r.order.status : ''));
+      if (KK.last === stt) kkFeedback('warn', '⚠ STT ' + stt + ' – ' + r.reason + (r.order ? ' · ' + r.order.status : '') + kkInfo(r.order));
     }
     if (S.screen === 'kk' && KK.phase === 'run') kkRenderRun();
     if ($('scanner').classList.contains('on') && scanTarget === 'kk') setScanLabel();
@@ -1046,7 +1046,16 @@ function kkAddExpected(o) {
   const k = String(o.stt).toUpperCase();
   if (!KK.expMap[k]) { KK.expected.push(o); KK.expMap[k] = o; }
 }
-function kkFeedback(type, text) { const g = $('scan-got'); g.className = type === 'warn' ? 'warn' : type === 'dup' ? 'dup' : ''; g.textContent = text; }
+function kkFeedback(type, text) { const g = $('scan-got'); g.className = type === 'warn' ? 'warn' : type === 'dup' ? 'dup' : ''; g.style.whiteSpace = 'pre-line'; g.textContent = text; }
+// Dòng 2 dưới camera: ID · Tuần/Năm · Location của đơn vừa quét
+function kkInfo(o) {
+  if (!o) return '';
+  const t = [];
+  if (o.id) t.push('ID ' + o.id);
+  if (o.week) t.push('Tuần ' + o.week + (o.year ? '/' + o.year : ''));
+  if (o.location) t.push('📍 ' + o.location);
+  return t.length ? '\n' + t.join(' · ') : '';
+}
 // Sau khi cập nhật 1 đơn từ màn kiểm: nếu giờ đã Soạn xong & chưa giao → chuyển sang "đã quét thấy"
 function kkOnUpdated(o) {
   if (KK.phase !== 'run') return;
@@ -1069,10 +1078,10 @@ function kkAdd(text) {
   const got = $('scan-got');
   if (c && c.id) (KK.ids = KK.ids || {})[stt] = c.id;
   if (!stt) return;
-  if (KK.scanned[stt]) { got.className = 'dup'; got.textContent = '↺ STT ' + stt + ' đã quét rồi'; return; }
+  if (KK.scanned[stt]) { kkFeedback('dup', '↺ STT ' + stt + ' đã quét rồi' + kkInfo(KK.expMap[stt] || KK.outScope[stt] || (KK.extraInfo[stt] || {}).order)); return; }
   KK.scanned[stt] = Date.now(); KK.seq.unshift(stt); KK.last = stt;
   const o = KK.expMap[stt];
-  if (o) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + (o.location ? ' (📍 ' + o.location + ')' : ''));
+  if (o) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + kkInfo(o));
   else { kkFeedback('warn', '⚠ STT ' + stt + ' – NGOÀI danh sách, đang tra thông tin…'); kkLookupExtra(stt); }
   kkSave();
   if (S.screen === 'kk') kkRenderRun();
