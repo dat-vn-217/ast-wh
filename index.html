@@ -84,13 +84,31 @@
   .res th, .res td { text-align:left; padding:4px 4px; border-bottom:1px solid #eee; vertical-align:top; }
   .res th { color:var(--mu); font-weight:600; }
   .chip.part { background:#fff3cd; color:#8a6d00; }
+  .kkbar { height:12px; background:#e3e8e0; border-radius:6px; overflow:hidden; margin:10px 0 6px; }
+  .kkbar div { height:100%; background:var(--g); transition:width .3s; }
+  .kknum { font-size:15px; } .kknum b { font-size:22px; }
+  details.kkl { background:#fff; border:1.5px solid var(--line); border-radius:12px; margin:10px 0; padding:4px 12px; }
+  details.kkl summary { font-weight:800; padding:10px 0; cursor:pointer; }
+  .kkrow { display:flex; gap:8px; align-items:baseline; padding:7px 0; border-top:1px solid #eef0ec; font-size:14px; }
+  .kkrow .s { font-weight:800; min-width:62px; } .kkrow .m { color:var(--mu); flex:1; } .kkrow .l { font-weight:700; color:var(--g); }
+  .kksum { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:10px 0; }
+  .kksum div { border-radius:12px; padding:10px 6px; text-align:center; font-size:12px; font-weight:700; }
+  .kksum b { display:block; font-size:26px; }
+  .kk-ok { background:#e8f5e9; color:var(--g); } .kk-miss { background:#fdecea; color:var(--r); } .kk-ext { background:#fff3cd; color:#8a6d00; }
+  .kkitem { background:#fff; border:1.5px solid var(--line); border-left:5px solid var(--r); border-radius:12px; padding:10px 12px; margin:8px 0; }
+  .kkitem.ext { border-left-color:#e0a800; }
+  .kkitem .t { font-weight:800; font-size:17px; } .kkitem .d { color:var(--mu); font-size:13px; margin-top:3px; }
+  .kkitem .why { font-size:13px; font-weight:700; margin-top:4px; }
+  .kkitem button { margin-top:8px; padding:9px 12px; border-radius:9px; border:1.5px solid var(--g); background:#fff; color:var(--g); font-weight:700; font-size:14px; }
+  .kkitem .upd { margin-top:6px; font-size:13px; font-weight:700; color:var(--g); }
+  #scan-got.warn { color:#ffe08a; } #scan-got.dup { color:#bbb; }
   .msg { display:none; margin:12px 0; padding:12px; border-radius:10px; font-size:15px; }
   .msg.on { display:block; } .msg.err { background:#fdecea; color:var(--r); border:1px solid #f5c2bd; }
   .msg.ok { background:#e8f5e9; color:var(--g); border:1px solid #b9dfbb; } .msg.warn { background:#fff8e1; color:#8a6d00; border:1px solid #ffe08a; }
   .msg.info { background:#fff; color:var(--mu); border:1px solid var(--line); }
   .msg .big { margin:10px 0 0; }
   .doneIcon { font-size:64px; text-align:center; margin:10px 0 0; }
-  #scanner { position:fixed; inset:0; background:rgba(0,0,0,.92); display:none; z-index:20; padding:14px; color:#fff; flex-direction:column; }
+  #scanner { position:fixed; inset:0; background:#111; display:none; z-index:20; padding:14px; color:#fff; flex-direction:column; }
   #scanner.on { display:flex; }
   #scan-label { text-align:center; font-size:20px; font-weight:800; margin:4px 0 10px; }
   #scan-label small { display:block; font-size:13px; font-weight:400; opacity:.8; margin-top:2px; }
@@ -117,6 +135,33 @@
     <button class="big primary" id="btn-home-new" onclick="go('new')">➕ Ghi nhận đơn hàng mới</button>
     <button class="big" id="btn-home-upd" onclick="homeUpd()">✏️ Cập nhật đơn hàng<span class="sub">Nhập ID → chọn kho → chọn STT cần cập nhật</span></button>
     <button class="big" onclick="go('search')">🔎 Tra cứu đơn đã xuất / xuất 1 phần<span class="sub">Tìm theo kho, ID, STT, Item – xem lịch sử từng lần giao</span></button>
+    <button class="big" onclick="go('kk')">📋 Kiểm đơn đã soạn tại kho<span class="sub">Quét các đơn đang để tại kho → tìm đơn chưa cập nhật giao SX</span></button>
+  </section>
+
+  <!-- 7. KIỂM ĐƠN ĐÃ SOẠN TẠI KHO -->
+  <section id="s-kk" class="screen">
+    <h2>Kiểm đơn đã soạn tại kho</h2>
+    <p class="hint">Quét QR các đơn <b>đã soạn, đang để thực tế tại kho</b>. Kết thúc kiểm, app báo các đơn hệ thống ghi còn tại kho nhưng <b>không quét thấy</b> → kiểm tra và cập nhật thao tác còn thiếu (thường là Xuất đơn).</p>
+    <div id="kk-setup">
+      <label>Kho cần kiểm <span class="req">*</span></label>
+      <div class="kho" id="kk-kho"></div>
+      <label>Người kiểm <span class="req">*</span></label>
+      <input id="kk-who" list="names" autocomplete="off" placeholder="Tên người kiểm">
+      <div id="msg-kk" class="msg"></div>
+      <button class="big primary" onclick="kkStart()">▶ Bắt đầu kiểm</button>
+      <p class="fhint">App lấy danh sách đơn của kho đã có <b>Ngày soạn xong</b> nhưng <b>chưa có Ngày SX nhận</b> (kể cả đơn đang giao 1 phần).</p>
+    </div>
+    <div id="kk-run" style="display:none">
+      <div class="card" id="kk-prog"></div>
+      <button class="big primary" id="kk-scanbtn" onclick="scan('kk')">📷 Bắt đầu quét</button>
+      <div class="row"><input id="kk-manual" autocomplete="off" placeholder="Hoặc nhập / bắn STT rồi Enter"><button class="cam" style="width:auto;padding:0 14px;font-weight:700" onclick="kkManual()">Thêm</button></div>
+      <p class="fhint">Quét QR tổng hoặc QR STT trên picklist. Mã đã quét bị bỏ qua nếu quét lại.</p>
+      <div id="msg-kkrun" class="msg"></div>
+      <div id="kk-lists"></div>
+      <button class="big" style="text-align:center;border-color:var(--g);color:var(--g)" onclick="kkFinish()">✔ Kết thúc & xem kết quả</button>
+      <button class="link" onclick="kkCancel()">✕ Hủy phiên kiểm</button>
+    </div>
+    <div id="kk-result" style="display:none"></div>
   </section>
 
   <!-- 6. TRA CỨU -->
@@ -236,7 +281,7 @@
   <div id="reader"></div>
   <div id="scan-got"></div>
   <div id="scan-err"></div>
-  <button class="big primary" onclick="closeScan()">Xong</button>
+  <button class="big primary" id="scan-done" onclick="closeScan()">Xong</button>
   <button class="big ghost" onclick="$('photo').click()">📸 Chụp ảnh mã (dự phòng)</button>
 </div>
 <input type="file" id="photo" accept="image/*" capture="environment" style="display:none" onchange="scanPhoto(this)">
@@ -293,6 +338,7 @@ else applyParams(Object.fromEntries(new URLSearchParams(location.search)));
 setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); }, 1000);
 
 // Máy quét cầm tay / bàn phím: Enter = xong ô
+$('kk-manual').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); kkManual(); } });
 $('q-text').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
 ['n-all', 'n-stt', 'n-id', 'n-item', 'n-line', 'u-id', 'a-loc', 'a-nhan', 'a-xuat'].forEach(id => {
   $(id).addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); handleInput(id, val(id), true); } });
@@ -307,6 +353,7 @@ function go(name) {
   S.screen = name; updateHeaderBack();
   document.querySelectorAll('.msg').forEach(m => { if (m.id !== 'act-warn') m.className = 'msg'; });
   if (name === 'menu') renderMenu();
+  if (name === 'kk') kkRender();
   const first = { new: 'n-all', upd: 'u-id' }[name];
   if (first && !val(first)) setTimeout(() => $(first).focus(), 50);
   window.scrollTo(0, 0);
@@ -319,9 +366,10 @@ function resetAll() {
   go('home');
 }
 // Quay lại từ menu: về danh sách STT (nếu đến từ Cập nhật) hoặc trang đầu
-function goBack() { if (S.from === 'upd') backToList(); else if (S.from === 'search') { go('search'); runSearch(); } else resetAll(); }
+function goBack() { if (S.from === 'upd') backToList(); else if (S.from === 'search') { go('search'); runSearch(); } else if (S.from === 'kk') { go('kk'); } else resetAll(); }
 function backToList() {
   if (S.from === 'search') { go('search'); runSearch(); return; }
+  if (S.from === 'kk') { go('kk'); return; }
   go('upd'); if (S.updKho) loadList();
 }
 
@@ -365,6 +413,7 @@ function fillNew(c) {
 function handleInput(id, text, fromEnter) {
   text = String(text || '').trim();
   const c = parseCombined(text);
+  if (id === 'kk') { kkAdd(text); toast($('scan-got').textContent, $('scan-got').className === 'warn'); return true; }
   if (id === 'q-text') { $('q-text').value = c ? c.stt : text; if (fromEnter) runSearch(); else markStale('search'); return !!c; }
   if (c) {
     if (id === 'u-id') {
@@ -397,6 +446,7 @@ function scan(id) {
   scanTarget = id;
   if (IN_GAS || !window.Html5Qrcode) { $('photo').click(); return; }   // Apps Script chặn camera → chụp ảnh
   $('scan-err').textContent = ''; $('scan-got').textContent = '';
+  $('scan-done').textContent = id === 'kk' ? '⏸ Tạm dừng – xem danh sách' : 'Xong';
   setScanLabel();
   $('scanner').classList.add('on');
   if (!qr) {
@@ -409,17 +459,33 @@ function scan(id) {
     .catch(err => { $('scan-err').textContent = 'Không mở được camera (' + err + '). Cho phép quyền Camera cho trình duyệt, hoặc dùng nút Chụp ảnh mã.'; });
 }
 function setScanLabel() {
+  if (scanTarget === 'kk') {
+    const c = kkCounts();
+    $('scan-label').innerHTML = 'Kiểm kho ' + esc(KK.kho) + ' – quét liên tục <small>Đã thấy ' + c.found + '/' + c.total +
+      ' · Ngoài danh sách ' + c.extra + ' · Tạm dừng để xem danh sách, quét tiếp bất cứ lúc nào</small>';
+    return;
+  }
   const g = groupOf(scanTarget), list = g ? GROUPS[g] : [scanTarget], i = list.indexOf(scanTarget);
   $('scan-label').innerHTML = 'Quét: ' + FIELD_NAME[scanTarget] +
     (list.length > 1 ? ' <small>(' + (i + 1) + '/' + list.length + ' – quét xong tự chuyển ô kế tiếp)</small>' : '');
 }
 function stopCam() { try { if (qr && qr.isScanning) return qr.stop().catch(() => {}); } catch (e) {} return Promise.resolve(); }
-function closeScan() { stopCam(); $('scanner').classList.remove('on'); }
+function closeScan() {
+  stopCam(); $('scanner').classList.remove('on');
+  if (scanTarget === 'kk' && S.screen === 'kk' && KK.phase === 'run') { kkRenderRun(); window.scrollTo(0, 0); }
+}
 
 function onLiveScan(text) {
   text = String(text).trim();
   const now = Date.now();
   if (text === lastHit.t && now - lastHit.at < 2500) return;                     // vẫn đang chĩa vào mã cũ
+  if (scanTarget === 'kk') {                                                      // kiểm kho: camera mở liên tục
+    lastHit = { t: text, at: now };
+    $('reader').classList.add('hit'); setTimeout(() => $('reader').classList.remove('hit'), 400);
+    if (navigator.vibrate) navigator.vibrate(60);
+    kkAdd(text); setScanLabel();
+    return;
+  }
   const g = groupOf(scanTarget);
   if (g && GROUPS[g].some(id => id !== scanTarget && val(id) === text)) return;  // mã đã điền ở ô khác
   lastHit = { t: text, at: now };
@@ -609,6 +675,7 @@ function confirmAct() {
   call('doAction', p, 'msg-act', r => {
     if (!r.ok) return showMsg('msg-act', r.msg, 'err');
     S.order = r.order;
+    if (S.from === 'kk') { KK.updated[String(r.order.stt)] = r.order.status; kkOnUpdated(r.order); }
     if (S.action === 'XUAT') return showDone(r.partial ? 'Đã ghi nhận giao 1 phần (lần ' + r.order.partial.count + ')' : 'Đã xuất đủ cho sản xuất');
     toast(r.msg); go('menu');
   });
@@ -616,7 +683,8 @@ function confirmAct() {
 function finish() {
   call('finishOrder', { stt: S.order.stt, id: S.order.id }, 'msg-menu', r => {
     if (!r.ok) return showMsg('msg-menu', r.msg, 'err');
-    S.order = r.order; showDone('Đã kết thúc thao tác');
+    S.order = r.order; if (S.from === 'kk') { KK.updated[String(r.order.stt)] = r.order.status; kkOnUpdated(r.order); }
+    showDone('Đã kết thúc thao tác');
   });
 }
 function showDone(title) {
@@ -672,14 +740,14 @@ function updateHeaderBack() {
   const b = $('hdr-back'), sc = S.screen;
   b.style.display = sc === 'home' ? 'none' : '';
   b.textContent = sc === 'act' ? '← Chức năng'
-    : (sc === 'menu' || sc === 'done') ? (S.from === 'upd' ? '← Danh sách' : S.from === 'search' ? '← Kết quả' : '← Trang đầu')
+    : (sc === 'menu' || sc === 'done') ? (S.from === 'upd' ? '← Danh sách' : S.from === 'search' ? '← Kết quả' : S.from === 'kk' ? '← Kết quả kiểm' : '← Trang đầu')
     : '← Trang đầu';
 }
 function headerBack() {
   const sc = S.screen;
   if (sc === 'act') return go('menu');
   if (sc === 'menu') return goBack();
-  if (sc === 'done') return (S.from === 'upd' || S.from === 'search') ? backToList() : resetAll();
+  if (sc === 'done') return (S.from === 'upd' || S.from === 'search' || S.from === 'kk') ? backToList() : resetAll();
   go('home');
 }
 
@@ -808,6 +876,153 @@ function advPayload(scope) {
     else out[f.k] = { from: st.from ? new Date(st.from).getTime() : 0, to: st.to ? new Date(st.to).getTime() + 59999 : 0 };
   });
   return out;
+}
+
+/* ================= KIỂM ĐƠN ĐÃ SOẠN TẠI KHO ================= */
+const KK = { phase: 'setup', kho: '', who: '', startedAt: 0, expected: [], expMap: {}, scanned: {}, seq: [], result: null, updated: {}, extraInfo: {}, last: '' };
+const kkKey = () => 'astwh_kk_' + KK.kho;
+function kkSave() { try { localStorage.setItem(kkKey(), JSON.stringify({ who: KK.who, startedAt: KK.startedAt, scanned: KK.scanned, seq: KK.seq })); } catch (e) {} }
+function kkClearSaved() { try { localStorage.removeItem(kkKey()); } catch (e) {} }
+function kkCounts() {
+  const found = KK.expected.filter(o => KK.scanned[String(o.stt).toUpperCase()]).length;
+  return { total: KK.expected.length, found: found, extra: KK.seq.filter(s => !KK.expMap[s]).length };
+}
+function kkRender() {
+  $('kk-setup').style.display = KK.phase === 'setup' ? '' : 'none';
+  $('kk-run').style.display = KK.phase === 'run' ? '' : 'none';
+  $('kk-result').style.display = KK.phase === 'result' ? '' : 'none';
+  if (KK.phase === 'setup') {
+    $('kk-kho').innerHTML = KHO.map(k => '<button class="' + (KK.kho === k ? 'sel' : '') + '" onclick="KK.kho=\'' + k + '\';kkRender()">' + k + '</button>').join('');
+  } else if (KK.phase === 'run') kkRenderRun();
+  else kkRenderResult();
+}
+function kkStart() {
+  KK.who = val('kk-who');
+  if (!KK.kho) return showMsg('msg-kk', 'Vui lòng chọn kho cần kiểm.', 'err');
+  if (!KK.who) return showMsg('msg-kk', 'Vui lòng nhập tên người kiểm.', 'err');
+  call('listStaged', { kho: KK.kho }, 'msg-kk', r => {
+    KK.expected = r.orders.slice().sort((a, b) => String(a.location).localeCompare(String(b.location)) || String(a.stt).localeCompare(String(b.stt)));
+    KK.expMap = {}; KK.expected.forEach(o => KK.expMap[String(o.stt).toUpperCase()] = o);
+    KK.scanned = {}; KK.seq = []; KK.startedAt = Date.now(); KK.updated = {}; KK.result = null; KK.extraInfo = {};
+    // khôi phục phiên chưa kết thúc (cùng kho, trong 12 giờ)
+    try {
+      const sv = JSON.parse(localStorage.getItem(kkKey()) || 'null');
+      if (sv && sv.seq && sv.seq.length && Date.now() - sv.startedAt < 12 * 3600e3) {
+        KK.scanned = sv.scanned; KK.seq = sv.seq; KK.startedAt = sv.startedAt;
+        toast('Đã khôi phục phiên kiểm chưa kết thúc (' + sv.seq.length + ' mã đã quét)');
+      }
+    } catch (e) {}
+    KK.phase = 'run'; kkSave(); kkRender();
+    KK.seq.filter(s => !KK.expMap[s]).forEach(kkLookupExtra);       // tra lại các mã ngoài danh sách đã khôi phục
+  });
+}
+// Tra ngay mã ngoài danh sách → lý do + thông tin đơn
+function kkLookupExtra(stt) {
+  KK.extraInfo[stt] = { loading: true };
+  api('kkLookup', { kho: KK.kho, stt: stt }).then(r => {
+    if (r.staged && r.order) {                       // đơn vừa được cập nhật Soạn xong ở nơi khác → tính vào danh sách
+      kkAddExpected(r.order);
+      KK.extraInfo[stt] = { order: r.order, reason: '' };
+      if (KK.last === stt) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + (r.order.location ? ' (📍 ' + r.order.location + ')' : ''));
+    } else {
+      KK.extraInfo[stt] = { order: r.order || null, reason: r.reason };
+      if (KK.last === stt) kkFeedback('warn', '⚠ STT ' + stt + ' – ' + r.reason + (r.order ? ' · ' + r.order.status : ''));
+    }
+    if (S.screen === 'kk' && KK.phase === 'run') kkRenderRun();
+    if ($('scanner').classList.contains('on') && scanTarget === 'kk') setScanLabel();
+  }).catch(() => { KK.extraInfo[stt] = { reason: 'Không tra được thông tin (kiểm tra mạng) – sẽ báo khi kết thúc' }; if (S.screen === 'kk') kkRenderRun(); });
+}
+function kkAddExpected(o) {
+  const k = String(o.stt).toUpperCase();
+  if (!KK.expMap[k]) { KK.expected.push(o); KK.expMap[k] = o; }
+}
+function kkFeedback(type, text) { const g = $('scan-got'); g.className = type === 'warn' ? 'warn' : type === 'dup' ? 'dup' : ''; g.textContent = text; }
+// Sau khi cập nhật 1 đơn từ màn kiểm: nếu giờ đã Soạn xong & chưa giao → chuyển sang "đã quét thấy"
+function kkOnUpdated(o) {
+  if (KK.phase !== 'run') return;
+  const k = String(o.stt).toUpperCase();
+  if (KK.extraInfo[k]) KK.extraInfo[k] = { order: o, reason: '' };
+  if (o.kho === KK.kho && o.dates.SOAN && !o.dates.XUAT) { kkAddExpected(o); if (KK.extraInfo[k]) delete KK.extraInfo[k].reason; }
+  else if (KK.extraInfo[k]) KK.extraInfo[k].reason = o.dates.XUAT ? 'Đã ghi Giao SX đủ' : 'Chưa ghi nhận Soạn xong';
+}
+function kkOpenExtra(stt) {
+  const x = KK.extraInfo[stt];
+  if (!x || !x.order) return;
+  S.order = x.order; S.from = 'kk'; go('menu');
+}
+function kkAdd(text) {
+  const c = parseCombined(text);
+  const stt = String(c ? c.stt : text).trim().toUpperCase();
+  const got = $('scan-got');
+  if (!stt) return;
+  if (KK.scanned[stt]) { got.className = 'dup'; got.textContent = '↺ STT ' + stt + ' đã quét rồi'; return; }
+  KK.scanned[stt] = Date.now(); KK.seq.unshift(stt); KK.last = stt;
+  const o = KK.expMap[stt];
+  if (o) kkFeedback('ok', '✓ STT ' + stt + ' – có trong danh sách' + (o.location ? ' (📍 ' + o.location + ')' : ''));
+  else { kkFeedback('warn', '⚠ STT ' + stt + ' – NGOÀI danh sách, đang tra thông tin…'); kkLookupExtra(stt); }
+  kkSave();
+  if (S.screen === 'kk') kkRenderRun();
+}
+function kkManual() { const t = val('kk-manual'); if (!t) return; scanTarget = 'kk'; kkAdd(t); $('kk-manual').value = ''; $('kk-manual').focus(); showMsg('msg-kkrun', $('scan-got').textContent, $('scan-got').className === 'warn' ? 'warn' : 'ok'); }
+function kkRenderRun() {
+  $('kk-scanbtn').textContent = KK.seq.length ? '📷 Tiếp tục quét (đã quét ' + KK.seq.length + ' mã)' : '📷 Bắt đầu quét';
+  const c = kkCounts(), pct = c.total ? Math.round(c.found * 100 / c.total) : 0;
+  $('kk-prog').innerHTML = '<div class="grid">' + kv('Kho', KK.kho) + kv('Người kiểm', KK.who) + '</div>' +
+    '<div class="kkbar"><div style="width:' + pct + '%"></div></div>' +
+    '<div class="kknum">Đã thấy <b>' + c.found + '</b> / ' + c.total + ' đơn trong danh sách · Ngoài danh sách: <b style="color:#8a6d00">' + c.extra + '</b></div>';
+  const notYet = KK.expected.filter(o => !KK.scanned[String(o.stt).toUpperCase()]);
+  const ext = KK.seq.filter(s => !KK.expMap[s]);
+  const seen = KK.expected.filter(o => KK.scanned[String(o.stt).toUpperCase()]);
+  const row = o => '<div class="kkrow"><span class="s">' + esc(o.stt) + '</span><span class="m">ID ' + esc(o.id) + ' · ' + esc(o.item) + '</span><span class="l">' + esc(o.location || '—') + '</span></div>';
+  $('kk-lists').innerHTML =
+    '<details class="kkl" open><summary>⏳ Chưa quét (' + notYet.length + ') – sắp theo Location</summary>' + (notYet.map(row).join('') || '<div class="kkrow">Đã quét đủ danh sách 👍</div>') + '</details>' +
+    (ext.length ? '<details class="kkl" open><summary style="color:#8a6d00">⚠️ Ngoài danh sách (' + ext.length + ')</summary>' + ext.map(kkExtraRow).join('') + '</details>' : '') +
+    '<details class="kkl"><summary style="color:var(--g)">✅ Đã quét thấy (' + seen.length + ')</summary>' + seen.map(row).join('') + '</details>';
+}
+function kkExtraRow(s) {
+  const x = KK.extraInfo[s] || {}, o = x.order;
+  let h = '<div class="kkitem ext" style="margin:8px 0"><div class="t">STT ' + esc(s) + (o ? ' <span class="khoTag">' + esc(o.kho) + '</span>' : '') + '</div>' +
+    '<div class="why">' + (x.loading ? 'Đang tra thông tin…' : esc(x.reason || '')) + '</div>';
+  if (o) h += '<div class="d">ID ' + esc(o.id) + ' · ' + esc(o.item) + ' · 📍 ' + esc(o.location || '—') + ' · ' + esc(o.status) + '</div>' +
+    '<div class="steps">' + stepChips(o) + '</div><button onclick="kkOpenExtra(\'' + esc(s) + '\')">✏️ Cập nhật đơn (vd: Soạn xong)</button>' +
+    (KK.updated[String(o.stt)] ? '<div class="upd">✓ Đã cập nhật → ' + esc(KK.updated[String(o.stt)]) + '</div>' : '');
+  return h + '</div>';
+}
+function kkFinish() {
+  const c = kkCounts(), miss = c.total - c.found;
+  if (!confirm('Kết thúc kiểm kho ' + KK.kho + '?\n' + (miss ? miss + ' đơn chưa quét sẽ được báo là THIẾU.' : 'Đã quét đủ danh sách.'))) return;
+  call('checkStock', { kho: KK.kho, who: KK.who, startedAt: KK.startedAt, scanned: KK.seq.slice() }, 'msg-kkrun', r => {
+    KK.result = r; KK.phase = 'result'; KK.updated = {}; kkClearSaved(); kkRender(); window.scrollTo(0, 0);
+  });
+}
+function kkCancel() {
+  if (KK.seq.length && !confirm('Hủy phiên kiểm? ' + KK.seq.length + ' mã đã quét sẽ bị xóa.')) return;
+  kkClearSaved(); KK.phase = 'setup'; KK.seq = []; KK.scanned = {}; kkRender();
+}
+function kkRenderResult() {
+  const r = KK.result; if (!r) return;
+  const upd = o => KK.updated[String(o.stt)] ? '<div class="upd">✓ Đã cập nhật → ' + esc(KK.updated[String(o.stt)]) + '</div>' : '';
+  const info = o => '<div class="d">ID ' + esc(o.id) + ' · ' + esc(o.item) + (o.line ? ' · Line ' + esc(o.line) : '') + '</div>' +
+    '<div class="d">📍 ' + esc(o.location || '—') + ' · ' + esc(o.status) + '</div><div class="steps">' + stepChips(o) + '</div>';
+  let h = '<h2>Kết quả kiểm kho ' + esc(r.kho) + '</h2><p class="hint">' + esc(r.at) + ' · Người kiểm: ' + esc(KK.who) + ' · Mã phiên ' + esc(r.session) + ' (đã lưu vào sheet KIEM_KHO)</p>' +
+    '<div class="kksum"><div class="kk-ok"><b>' + r.matched.length + '</b>Có tại kho</div><div class="kk-miss"><b>' + r.missing.length + '</b>Thiếu</div><div class="kk-ext"><b>' + r.extra.length + '</b>Ngoài danh sách</div></div>';
+  h += '<h2 style="color:var(--r)">❌ Thiếu – cần kiểm tra (' + r.missing.length + ')</h2>' +
+    '<p class="fhint">Hệ thống ghi đã soạn, chưa giao đủ, nhưng không quét thấy tại kho. Kiểm tra: SX đã nhận mà chưa bấm Xuất đơn? Để sai vị trí? → bấm <b>Cập nhật đơn</b>.</p>' +
+    (r.missing.map((o, i) => '<div class="kkitem"><div class="t">STT ' + esc(o.stt) + ' <span class="khoTag">' + esc(o.kho) + '</span></div>' + info(o) +
+      '<button onclick="kkOpen(\'missing\',' + i + ')">✏️ Cập nhật đơn</button>' + upd(o) + '</div>').join('') || '<p class="hint">Không có đơn thiếu 👍</p>');
+  h += '<h2 style="color:#8a6d00">⚠️ Ngoài danh sách (' + r.extra.length + ')</h2>' +
+    '<p class="fhint">Quét thấy tại kho nhưng trạng thái trên hệ thống không khớp.</p>' +
+    (r.extra.map((x, i) => '<div class="kkitem ext"><div class="t">STT ' + esc(x.stt) + (x.order ? ' <span class="khoTag">' + esc(x.order.kho) + '</span>' : '') + '</div>' +
+      '<div class="why">' + esc(x.reason) + '</div>' + (x.order ? info(x.order) + '<button onclick="kkOpen(\'extra\',' + i + ')">✏️ Cập nhật đơn</button>' + upd(x.order) : '') + '</div>').join('') || '<p class="hint">Không có 👍</p>');
+  h += '<details class="kkl"><summary style="color:var(--g)">✅ Có tại kho – khớp (' + r.matched.length + ')</summary>' +
+    r.matched.map(o => '<div class="kkrow"><span class="s">' + esc(o.stt) + '</span><span class="m">ID ' + esc(o.id) + ' · ' + esc(o.item) + '</span><span class="l">' + esc(o.location || '—') + '</span></div>').join('') + '</details>';
+  h += '<button class="big primary" onclick="KK.phase=\'setup\';KK.result=null;kkRender();window.scrollTo(0,0)">📋 Kiểm phiên mới</button>';
+  $('kk-result').innerHTML = h;
+}
+function kkOpen(type, i) {
+  const r = KK.result, o = type === 'missing' ? r.missing[i] : r.extra[i].order;
+  if (!o) return;
+  S.order = o; S.from = 'kk'; go('menu');
 }
 
 /* ================= HIỂN THỊ ================= */
