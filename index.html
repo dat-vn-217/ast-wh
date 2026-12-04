@@ -22,6 +22,8 @@
   .advbox { border:1.5px solid var(--line); border-top:none; border-radius:0 0 12px 12px; background:#fff; padding:6px 12px 10px; margin-top:-6px; }
   .af { border-bottom:1px solid #eef0ec; padding:8px 0; }
   .af:last-of-type { border-bottom:none; }
+  label.ck { display:flex; align-items:center; gap:10px; font-size:15px; color:var(--tx); font-weight:600; }
+  label.ck input { width:20px; height:20px; flex:none; accent-color:var(--g); margin:0; }
   .af .ck { display:flex; align-items:center; gap:10px; margin:0; font-size:15px; color:var(--tx); font-weight:600; }
   .af .ck input { width:20px; height:20px; flex:none; accent-color:var(--g); }
   .af .ck .sum { margin-left:auto; font-size:12px; font-weight:600; color:var(--g); max-width:50%; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -191,6 +193,8 @@
     <label>Tìm kiếm</label>
     <div class="row"><input id="q-text" autocomplete="off" placeholder="STT, ID hoặc Item (để trống = tất cả)"><button class="cam" onclick="scan('q-text')">📷</button></div>
     <p class="fhint">Gõ một phần cũng được, ví dụ <b>1525</b> hoặc <b>RGZ56</b>. Quét QR tổng sẽ tìm theo STT.</p>
+    <label class="ck" style="margin:10px 0 2px"><input type="checkbox" id="q-old" onchange="markStale('search')"> Tìm dữ liệu lâu hơn 30 ngày</label>
+    <p class="fhint" style="margin-top:0">Mặc định chỉ tìm đơn đang chạy và đơn giao SX trong 30 ngày gần nhất. Tick ô này để tìm cả đơn cũ hơn (đã chuyển sang lưu trữ) – tìm chậm hơn.</p>
     <button class="big primary" onclick="runSearch()">🔎 Tìm</button>
     <div id="msg-search" class="msg"></div>
     <div id="s-res" class="res"></div>
@@ -745,13 +749,14 @@ function renderSearchFilters() {
 }
 function runSearch() {
   $('s-res').innerHTML = '';
-  call('searchOrders', { kho: S.qKho, type: S.qType, q: val('q-text'), adv: advPayload('search') }, 'msg-search', r => {
+  call('searchOrders', { kho: S.qKho, type: S.qType, q: val('q-text'), adv: advPayload('search'), old: $('q-old').checked }, 'msg-search', r => {
     S.res = r.orders;
     if (!r.orders.length) return showMsg('msg-search', 'Không tìm thấy đơn phù hợp.', 'info');
     $('msg-search').className = 'msg';
     $('s-res').innerHTML = '<label>' + r.total + ' đơn' + (r.total > r.orders.length ? ' (hiện ' + r.orders.length + ' đơn mới nhất – thu hẹp bằng ô tìm kiếm)' : '') + ' · bấm vào đơn để xem chi tiết</label>' +
       r.orders.map((o, i) => '<div class="big" id="res-' + i + '" onclick="this.classList.toggle(\'open\')">' +
         '<span class="st">' + esc(o.status) + '</span><span class="stt">STT ' + esc(o.stt) + '</span> <span class="khoTag">' + esc(o.kho) + '</span>' +
+        (o.archived ? ' <span class="khoTag" style="background:#eceeea;color:#5f6b5c">Lưu trữ</span>' : '') +
         '<span class="sub">ID ' + esc(o.id) + ' · ' + esc(o.item) + (o.line ? ' · Line ' + esc(o.line) : '') + '</span>' +
         '<div class="steps">' + stepChips(o) + '</div>' +
         '<div class="detail">' + detailHtml(o, i) + '</div></div>').join('');
