@@ -37,6 +37,25 @@
   .quick { display:flex; gap:6px; flex-wrap:wrap; margin-top:2px; }
   .quick button { padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:#f6f8f5; font-size:13px; }
   .top small { font-weight:400; opacity:.85; margin-left:6px; }
+  .top .ttl { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  .user { margin-left:auto; display:flex; align-items:center; gap:6px; white-space:nowrap; font-size:13px; font-weight:600; flex:none; }
+  .user .out { border:1px solid rgba(255,255,255,.6); color:#fff; background:transparent; border-radius:8px; padding:5px 9px; font-size:12px; font-weight:600; width:auto; margin:0; }
+  .lg { max-width:420px; margin:0 auto; padding:6px 2px; }
+  .lg .logo { width:64px; height:64px; border-radius:18px; background:var(--g); color:#fff; display:flex; align-items:center; justify-content:center; font-size:30px; margin:14px auto 10px; }
+  .lg h1 { text-align:center; margin:0 0 2px; }
+  .lg .co { text-align:center; color:#6b7468; font-size:14px; margin-bottom:18px; }
+  .dots { display:flex; justify-content:center; gap:16px; margin:8px 0 16px; }
+  .dots i { width:18px; height:18px; border-radius:50%; border:2px solid var(--g); display:block; }
+  .dots i.on { background:var(--g); }
+  .dots.shake { animation:shake .35s; } .dots.shake i { border-color:#c62828; }
+  @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .pad button { height:62px; font-size:26px; font-weight:700; border-radius:14px; border:1px solid #d9ded6; background:#fff; margin:0; color:var(--tx); }
+  .pad button:active { background:#e8f3e9; }
+  .pad button.fn { font-size:16px; font-weight:600; color:var(--g); }
+  label.remember { display:flex !important; justify-content:center; align-items:center; gap:10px; font-size:15px; font-weight:600; margin:14px 0 6px; }
+  label.remember input { width:20px !important; height:20px; flex:none; margin:0; accent-color:var(--g); }
+  .hello { background:#e8f3e9; border-radius:12px; padding:10px 12px; font-weight:600; color:#1b5e20; margin-bottom:12px; }
   main { max-width:520px; margin:0 auto; padding:16px; }
   .screen { display:none; } .screen.on { display:block; }
   h1 { font-size:22px; margin:8px 0 18px; } h2 { font-size:18px; margin:4px 0 6px; }
@@ -127,11 +146,31 @@
 </style>
 </head>
 <body>
-<div class="top"><button id="hdr-back" class="hback" onclick="headerBack()" style="display:none">← Quay lại</button><span>AST WH · Theo dõi đơn<small id="clock"></small></span></div>
+<div class="top"><button id="hdr-back" class="hback" onclick="headerBack()" style="display:none">← Quay lại</button><span class="ttl">AST WH · Theo dõi đơn<small id="clock"></small></span><span id="user-chip" class="user" style="display:none">👤 <span id="user-name"></span> <button class="out" onclick="logoutAsk()">Thoát</button></span></div>
 <main>
+
+  <!-- ĐĂNG NHẬP BẰNG MÃ PIN -->
+  <section id="s-login" class="screen">
+    <div class="lg">
+      <div class="logo">📦</div>
+      <h1>Nhập mã PIN</h1>
+      <div class="co">Kho AST · Mỗi người một mã 4 số</div>
+      <div class="dots" id="pin-dots"><i></i><i></i><i></i><i></i></div>
+      <div id="msg-login" class="msg"></div>
+      <div class="pad">
+        <button onclick="pinKey('1')">1</button><button onclick="pinKey('2')">2</button><button onclick="pinKey('3')">3</button>
+        <button onclick="pinKey('4')">4</button><button onclick="pinKey('5')">5</button><button onclick="pinKey('6')">6</button>
+        <button onclick="pinKey('7')">7</button><button onclick="pinKey('8')">8</button><button onclick="pinKey('9')">9</button>
+        <button class="fn" onclick="pinKey('C')">Xóa</button><button onclick="pinKey('0')">0</button><button class="fn" onclick="pinKey('B')">⌫</button>
+      </div>
+      <label class="remember"><input type="checkbox" id="pin-remember" checked> Ghi nhớ trên máy này 30 ngày</label>
+      <p class="fhint" style="text-align:center">Nhập đủ 4 số là tự vào app. Chưa có mã hoặc quên mã? Hỏi trưởng kho.</p>
+    </div>
+  </section>
 
   <!-- 0. TRANG ĐẦU -->
   <section id="s-home" class="screen on">
+    <div id="home-hello" class="hello" style="display:none"></div>
     <div id="home-scan" class="card scanned" style="display:none"></div>
     <h1>Bạn muốn làm gì?</h1>
     <button class="big primary" id="btn-home-new" onclick="go('new')">➕ Ghi nhận đơn hàng mới</button>
@@ -313,11 +352,62 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzAqFaKWtHm0dstXRR6-Jdb
 const IN_GAS = !!(window.google && google.script && google.script.run);
 function api(fn, payload) {
   if (IN_GAS) return new Promise((ok, no) => google.script.run.withSuccessHandler(ok).withFailureHandler(no)[fn](payload));
-  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, payload: payload || {} }) })
+  return fetch(API_URL, { method: 'POST', body: JSON.stringify({ fn: fn, payload: payload || {}, auth: AUTH ? AUTH.token : '' }) })
     .catch(() => { throw new Error('Không kết nối được hệ thống (kiểm tra mạng / quyền truy cập Apps Script).'); })
     .then(r => r.json())
-    .then(r => { if (r.error) throw new Error(r.error); if (r.ms != null) console.log('[API]', fn, 'máy chủ', r.ms + 'ms'); return r.data; });
+    .then(r => {
+      if (r.auth === false) { logout(r.error); throw new Error(r.error); }   // vé hết hạn / PIN đổi / bị khóa → về màn nhập PIN
+      if (r.error) throw new Error(r.error);
+      if (r.ms != null) console.log('[API]', fn, 'máy chủ', r.ms + 'ms');
+      return r.data;
+    });
 }
+
+/* ================= ĐĂNG NHẬP (MÃ PIN) ================= */
+const AUTH_KEY = 'astwh_auth';
+let AUTH = null, PIN = '', STARTED = false;
+function loadAuth() {
+  try { AUTH = JSON.parse(localStorage.getItem(AUTH_KEY) || sessionStorage.getItem(AUTH_KEY) || 'null'); } catch (e) { AUTH = null; }
+  if (AUTH && !(AUTH.exp > Date.now())) AUTH = null;
+}
+function saveAuth(a, remember) {
+  try { localStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(AUTH_KEY); (remember ? localStorage : sessionStorage).setItem(AUTH_KEY, JSON.stringify(a)); } catch (e) {}
+}
+function pinKey(k) {
+  if (k === 'C') PIN = ''; else if (k === 'B') PIN = PIN.slice(0, -1); else if (PIN.length < 4) PIN += k;
+  renderPin();
+  if (PIN.length === 4) doLogin();
+}
+function renderPin() {
+  const d = $('pin-dots'); d.classList.remove('shake');
+  d.querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i < PIN.length));
+}
+function doLogin() {
+  const pin = PIN;
+  busyOn();
+  api('login', { pin: pin }).then(r => {
+    busyOff(); PIN = ''; renderPin();
+    AUTH = { token: r.token, user: r.user, exp: Date.now() + r.days * 864e5 };
+    saveAuth(AUTH, $('pin-remember').checked);
+    startApp(true);
+  }).catch(e => {
+    busyOff(); PIN = ''; renderPin();
+    const d = $('pin-dots'); void d.offsetWidth; d.classList.add('shake');
+    showMsg('msg-login', '✕ ' + e.message, 'err');
+  });
+}
+function showLogin(msg) {
+  $('user-chip').style.display = 'none';
+  go('login');
+  if (msg) showMsg('msg-login', msg, 'warn');
+}
+function logout(msg) {
+  AUTH = null; saveAuth(null, false);
+  try { localStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(AUTH_KEY); } catch (e) {}
+  showLogin(msg);
+}
+function logoutAsk() { if (confirm('Thoát tài khoản ' + (AUTH ? AUTH.user.name : '') + ' trên máy này?')) logout(''); }
+document.addEventListener('keydown', e => { if (S.screen === 'login' && /^[0-9]$/.test(e.key)) pinKey(e.key); if (S.screen === 'login' && e.key === 'Backspace') pinKey('B'); });
 
 /* ================= TRẠNG THÁI ================= */
 const $ = id => document.getElementById(id);
@@ -349,14 +439,24 @@ function applyInit(r) {
   $('names').innerHTML = (r.names || []).map(t => '<option value="' + esc(t) + '">').join('');
   OPTS = r.options || {}; HAS_WEEK = !!r.hasWeek; HAS_YEAR = !!r.hasYear; renderAdv('upd'); renderAdv('search');
 }
-try { const c = JSON.parse(localStorage.getItem('astwh_init') || 'null'); if (c) applyInit(c); } catch (e) {}   // hiện ngay bản lần trước
-api('getInit').then(r => {
-  applyInit(r);
-  try { localStorage.setItem('astwh_init', JSON.stringify(r)); } catch (e) {}
-}).catch(e => toast('⚠ ' + e.message, true));
-
-if (IN_GAS) google.script.url.getLocation(loc => applyParams((loc && loc.parameter) || {}));
-else applyParams(Object.fromEntries(new URLSearchParams(location.search)));
+/** Chạy sau khi đã đăng nhập: chào tên, tự điền người xuất / người kiểm, tải dữ liệu ban đầu. */
+function startApp(justLoggedIn) {
+  const u = AUTH.user;
+  $('user-name').textContent = u.name; $('user-chip').style.display = '';
+  $('home-hello').style.display = 'block';
+  $('home-hello').textContent = '👋 Xin chào ' + u.name + ' – mọi thao tác được ghi tên bạn';
+  if (!val('kk-who')) $('kk-who').value = u.name;
+  go('home');
+  if (STARTED) return;                       // đăng nhập lại giữa chừng: không tải lại từ đầu
+  STARTED = true;
+  try { const c = JSON.parse(localStorage.getItem('astwh_init') || 'null'); if (c) applyInit(c); } catch (e) {}   // hiện ngay bản lần trước
+  api('getInit').then(r => {
+    applyInit(r);
+    try { localStorage.setItem('astwh_init', JSON.stringify(r)); } catch (e) {}
+  }).catch(e => toast('⚠ ' + e.message, true));
+  if (IN_GAS) google.script.url.getLocation(loc => applyParams((loc && loc.parameter) || {}));
+  else applyParams(Object.fromEntries(new URLSearchParams(location.search)));
+}
 
 setInterval(() => { $('clock').textContent = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); }, 1000);
 
@@ -691,7 +791,7 @@ function openAct(key) {
   S.mode = ''; renderMode();
   $('a-loc').value = o.location || '';
   $('a-note').value = o.note || '';
-  $('a-nhan').value = ''; $('a-xuat').value = '';
+  $('a-nhan').value = ''; $('a-xuat').value = AUTH ? AUTH.user.name : '';
   $('a-nhan').placeholder = o.nguoiNhan ? 'Lần trước: ' + o.nguoiNhan : '';
   $('a-xuat').placeholder = o.nguoiXuat ? 'Lần trước: ' + o.nguoiXuat : '';
   go('act');
@@ -778,7 +878,7 @@ function contFromSearch(i) { S.order = S.res[i]; S.from = 'search'; openAct('XUA
 /* ================= NÚT QUAY LẠI Ở TIÊU ĐỀ ================= */
 function updateHeaderBack() {
   const b = $('hdr-back'), sc = S.screen;
-  b.style.display = sc === 'home' ? 'none' : '';
+  b.style.display = (sc === 'home' || sc === 'login') ? 'none' : '';
   b.textContent = sc === 'act' ? '← Chức năng'
     : (sc === 'menu' || sc === 'done') ? (S.from === 'upd' ? '← Danh sách' : S.from === 'search' ? '← Kết quả' : S.from === 'kk' ? '← Kết quả kiểm' : '← Trang đầu')
     : '← Trang đầu';
@@ -1178,6 +1278,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ 
 
 // vẽ khung bộ lọc nâng cao (sau khi mọi biến đã khai báo)
 renderAdv('upd'); renderAdv('search');
+
+/* ================= KHỞI ĐỘNG: có vé đăng nhập còn hạn → vào app, chưa có → màn nhập PIN ================= */
+loadAuth();
+if (AUTH) startApp(false); else showLogin('');
 </script>
 </body>
 </html>
